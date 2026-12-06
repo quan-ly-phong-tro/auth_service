@@ -1,18 +1,23 @@
-name: Maven CI
+name: Maven CI and Docker
 
 on:
-  push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
-    types: [ opened, reopened, synchronize ]
+    branches: [main]
+    types: [opened, reopened, synchronize]
+  pull_request_target:
+    branches: [main]
+    types: [closed]
 
 concurrency:
-  group: maven-ci-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: maven-ci-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.sha || github.event.pull_request.merge_commit_sha }}
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -20,7 +25,7 @@ jobs:
       - name: Check out service
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
       - name: Set up Java 21 and Maven authentication
@@ -45,3 +50,93 @@ jobs:
           MAVEN_USERNAME="$(GH_TOKEN="$TROVIET_MAVEN_READ_TOKEN" gh api user --jq '.login')"
           export MAVEN_USERNAME
           mvn --batch-mode --update-snapshots clean verify
+
+      - name: Upload application JAR
+        if: github.event_name == 'pull_request_target'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: service-jar
+          path: target/*.jar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish-image:
+    needs: build
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ghcr-publish-main
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+    steps:
+      - name: Check out service
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+
+      - name: Download verified application JAR
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: service-jar
+          path: target
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        id: publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: image
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE_NAME }}:sha-${{ env.SOURCE_SHA }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.SOURCE_SHA }}
+
+      - name: Verify image on GHCR
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        shell: bash
+        run: |
+          digest="$(docker buildx imagetools inspect "$IMAGE_NAME:sha-$SOURCE_SHA" --format '{{.Manifest.Digest}}')"
+          test "$digest" = "$IMAGE_DIGEST"
+          printf 'Verified %s:sha-%s -> %s\n' "$IMAGE_NAME" "$SOURCE_SHA" "$digest"
+          docker buildx imagetools inspect "$IMAGE_NAME@$IMAGE_DIGEST" --raw |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | unique == ["amd64", "arm64"]'
+
+      - name: Update latest for the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        shell: bash
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main_sha" != "$SOURCE_SHA" ]]; then
+            printf 'main has moved to %s. Keeping the existing latest tag.\n' "$main_sha"
+            exit 0
+          fi
+
+          docker buildx imagetools create --tag "$IMAGE_NAME:latest" "$IMAGE_NAME@$IMAGE_DIGEST"
+          digest="$(docker buildx imagetools inspect "$IMAGE_NAME:latest" --format '{{.Manifest.Digest}}')"
+          test "$digest" = "$IMAGE_DIGEST"
