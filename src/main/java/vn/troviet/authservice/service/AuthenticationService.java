@@ -53,7 +53,7 @@ public class AuthenticationService {
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
-    public LoginResponse login(LoginRequest request) {
+    public Account authenticate(LoginRequest request) {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new InvalidCredentialsException();
         }
@@ -63,10 +63,18 @@ public class AuthenticationService {
             throw new InvalidCredentialsException();
         }
 
-        var authenticated = account.orElseThrow();
+        return account.orElseThrow();
+    }
+
+    public LoginResponse issueAccessToken(UUID accountId) {
+        return issueAccessToken(repository.findById(accountId).orElseThrow(InvalidCredentialsException::new));
+    }
+
+    public LoginResponse issueAccessToken(Account authenticated) {
         Instant now = Instant.now();
         var claims = JwtClaimsSet.builder()
                 .issuer(issuer)
+                .id(UUID.randomUUID().toString())
                 .subject(authenticated.getId().toString())
                 .audience(List.of(audience))
                 .issuedAt(now)

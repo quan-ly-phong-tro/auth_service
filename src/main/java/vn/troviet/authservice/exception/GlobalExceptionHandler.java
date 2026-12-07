@@ -2,6 +2,7 @@ package vn.troviet.authservice.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -41,7 +42,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private ResponseEntity<ApiResponse<Void>> failure(ErrorCode errorCode) {
-        return ResponseEntity.status(errorCode.status())
+        return ResponseEntity.status(errorCode.status()).cacheControl(CacheControl.noStore())
                 .body(ApiResponse.failure(errorCode.name(), errorCode.message()));
     }
 }

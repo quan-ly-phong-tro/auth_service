@@ -30,6 +30,9 @@ public class Account {
     @Column(nullable = false, length = 16)
     private Role role;
 
+    @Column(name = "created_by_landlord_id", updatable = false)
+    private UUID createdByLandlordId;
+
     protected Account() {
     }
 
@@ -49,6 +52,10 @@ public class Account {
 
     public String getPasswordHash() {
         return passwordHash;
+    }
+
+    public UUID getCreatedByLandlordId() {
+        return createdByLandlordId;
     }
 
     public Role getRole() {
