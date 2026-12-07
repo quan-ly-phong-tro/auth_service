@@ -119,7 +119,7 @@ jobs:
           IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
         shell: bash
         run: |
-          digest="$(docker buildx imagetools inspect "$IMAGE_NAME:sha-$SOURCE_SHA" --format '{{.Manifest.Digest}}')"
+          digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE_NAME:sha-$SOURCE_SHA" | jq -er '.digest')"
           test "$digest" = "$IMAGE_DIGEST"
           printf 'Verified %s:sha-%s -> %s\n' "$IMAGE_NAME" "$SOURCE_SHA" "$digest"
           docker buildx imagetools inspect "$IMAGE_NAME@$IMAGE_DIGEST" --raw |
@@ -138,5 +138,5 @@ jobs:
           fi
 
           docker buildx imagetools create --tag "$IMAGE_NAME:latest" "$IMAGE_NAME@$IMAGE_DIGEST"
-          digest="$(docker buildx imagetools inspect "$IMAGE_NAME:latest" --format '{{.Manifest.Digest}}')"
+          digest="$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$IMAGE_NAME:latest" | jq -er '.digest')"
           test "$digest" = "$IMAGE_DIGEST"
