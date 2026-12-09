@@ -23,6 +23,9 @@ public class Account {
     @Column(nullable = false, unique = true, length = 254)
     private String email;
 
+    @Column(unique = true, length = 16)
+    private String phone;
+
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
@@ -36,8 +39,9 @@ public class Account {
     protected Account() {
     }
 
-    public Account(String email, String passwordHash, Role role) {
+    public Account(String email, String phone, String passwordHash, Role role) {
         this.email = email;
+        this.phone = phone;
         this.passwordHash = passwordHash;
         this.role = role;
     }
@@ -48,6 +52,10 @@ public class Account {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getPhone() {
+        return phone;
     }
 
     public String getPasswordHash() {

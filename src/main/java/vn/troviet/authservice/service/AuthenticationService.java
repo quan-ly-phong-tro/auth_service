@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +19,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import vn.troviet.authservice.dto.request.LoginRequest;
 import vn.troviet.authservice.dto.response.AccountResponse;
+import vn.troviet.authservice.dto.response.AdminSummaryResponse;
 import vn.troviet.authservice.dto.response.LoginResponse;
 import vn.troviet.authservice.dto.response.TenantAccountResponse;
 import vn.troviet.authservice.entity.Account;
@@ -57,7 +59,10 @@ public class AuthenticationService {
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new InvalidCredentialsException();
         }
-        var account = repository.findByEmail(request.email().toLowerCase(Locale.ROOT));
+        String identity = request.identity().strip();
+        var account = identity.contains("@")
+                ? repository.findByEmail(identity.toLowerCase(Locale.ROOT))
+                : Optional.ofNullable(AccountPhone.normalize(identity)).flatMap(repository::findByPhone);
         boolean matches = passwords.matches(request.password(), account.map(Account::getPasswordHash).orElse(dummyHash));
         if (!matches || account.isEmpty()) {
             throw new InvalidCredentialsException();
@@ -88,6 +93,11 @@ public class AuthenticationService {
 
     public AccountResponse account(UUID id) {
         return repository.findById(id).map(mapper::toResponse).orElseThrow(InvalidCredentialsException::new);
+    }
+
+    public AdminSummaryResponse adminSummary() {
+        return new AdminSummaryResponse(repository.countByRole(Role.ADMIN), repository.countByRole(Role.LANDLORD),
+                repository.countByRole(Role.TENANT));
     }
 
     public TenantAccountResponse tenantAccount(UUID id) {

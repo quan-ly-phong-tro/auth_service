@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import vn.troviet.authservice.dto.request.CreateTenantAccountRequest;
 import vn.troviet.authservice.dto.request.LoginRequest;
 import vn.troviet.authservice.dto.response.AccountResponse;
+import vn.troviet.authservice.dto.response.AdminSummaryResponse;
 import vn.troviet.authservice.dto.response.ApiResponse;
 import vn.troviet.authservice.dto.response.LoginResponse;
 import vn.troviet.authservice.dto.response.TenantAccountResponse;
@@ -84,6 +85,12 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AccountResponse>> me(@AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(authentication.account(UUID.fromString(jwt.getSubject()))));
+    }
+
+    @GetMapping("/api/v1/admin/summary")
+    public ResponseEntity<ApiResponse<AdminSummaryResponse>> adminSummary() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(authentication.adminSummary()));
     }
 
     @GetMapping("/internal/tenant-accounts/{id}")

@@ -31,7 +31,11 @@ public class TenantAccountService {
 
         UUID id = UUID.randomUUID();
         String email = request.email().toLowerCase(Locale.ROOT);
-        int inserted = accounts.insertTenantIfEmailAvailable(id, email, passwords.encode(request.password()), landlordId);
+        String phone = AccountPhone.normalize(request.phone());
+        if (request.phone() != null && phone == null) {
+            throw new TenantProvisioningException(ErrorCode.INVALID_ACCOUNT_PHONE);
+        }
+        int inserted = accounts.insertTenantIfAvailable(id, email, phone, passwords.encode(request.password()), landlordId);
         if (inserted == 1) {
             return new TenantAccountResponse(id);
         }
@@ -39,8 +43,10 @@ public class TenantAccountService {
         // Retrying after a lost response can recover only an account this landlord provisioned with the same credentials.
         return accounts.findByEmail(email)
                 .filter(account -> account.getRole() == Role.TENANT && landlordId.equals(account.getCreatedByLandlordId()))
+                .filter(account -> phone == null || phone.equals(account.getPhone()))
                 .filter(account -> passwords.matches(request.password(), account.getPasswordHash()))
                 .map(account -> new TenantAccountResponse(account.getId()))
-                .orElseThrow(() -> new TenantProvisioningException(ErrorCode.TENANT_EMAIL_ALREADY_EXISTS));
+                .orElseThrow(() -> new TenantProvisioningException(phone != null && accounts.findByPhone(phone).isPresent()
+                        ? ErrorCode.TENANT_PHONE_ALREADY_EXISTS : ErrorCode.TENANT_EMAIL_ALREADY_EXISTS));
     }
 }

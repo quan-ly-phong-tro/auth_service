@@ -38,6 +38,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/summary").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/internal/tenant-accounts/*").hasRole("LANDLORD")
                         .requestMatchers(HttpMethod.POST, "/internal/tenant-accounts").hasRole("LANDLORD")
                         .anyRequest().denyAll())

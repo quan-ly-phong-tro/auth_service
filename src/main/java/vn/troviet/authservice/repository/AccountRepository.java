@@ -15,15 +15,24 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     Optional<Account> findByEmail(String email);
 
+    Optional<Account> findByPhone(String phone);
+
     boolean existsByIdAndRole(UUID id, Role role);
+
+    long countByRole(Role role);
+
+    @Transactional
+    @Modifying
+    @Query("UPDATE Account account SET account.phone = :phone WHERE account.id = :id AND account.phone IS NULL")
+    int attachPhone(@Param("id") UUID id, @Param("phone") String phone);
 
     @Transactional
     @Modifying
     @Query(value = """
-            INSERT INTO accounts (id, email, password_hash, role, created_by_landlord_id)
-            VALUES (:id, :email, :passwordHash, 'TENANT', :landlordId)
-            ON CONFLICT (email) DO NOTHING
+            INSERT INTO accounts (id, email, phone, password_hash, role, created_by_landlord_id)
+            VALUES (:id, :email, :phone, :passwordHash, 'TENANT', :landlordId)
+            ON CONFLICT DO NOTHING
             """, nativeQuery = true)
-    int insertTenantIfEmailAvailable(@Param("id") UUID id, @Param("email") String email,
-                                     @Param("passwordHash") String passwordHash, @Param("landlordId") UUID landlordId);
+    int insertTenantIfAvailable(@Param("id") UUID id, @Param("email") String email, @Param("phone") String phone,
+                                @Param("passwordHash") String passwordHash, @Param("landlordId") UUID landlordId);
 }
